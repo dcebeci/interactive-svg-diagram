@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive SVG Diagram</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0f1e;
+    --surface: #111827;
+    --border: rgba(255,255,255,0.08);
+    --accent1: #4f8ef7;
+    --accent2: #a78bfa;
+    --accent3: #34d399;
+    --accent4: #fb923c;
+    --accent5: #f472b6;
+    --text: #e2e8f0;
+    --muted: #64748b;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(1.4rem, 4vw, 2.2rem);
+    letter-spacing: -0.02em;
+    margin-bottom: 0.4rem;
+    background: linear-gradient(135deg, #e2e8f0 30%, #a78bfa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  p.subtitle {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-bottom: 2.5rem;
+    letter-spacing: 0.04em;
+  }
+
+  .diagram-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+  }
+
+  svg#diagram {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+
+  /* Node circles */
+  .node-group {
+    cursor: pointer;
+  }
+
+  .node-circle {
+    transition: opacity 0.4s ease, filter 0.4s ease, r 0.25s ease;
+    filter: drop-shadow(0 0 12px var(--node-color));
+  }
+
+  .node-ring {
+    fill: none;
+    stroke-width: 2;
+    opacity: 0.4;
+    transition: opacity 0.4s ease, r 0.25s ease;
+  }
+
+  .node-icon {
+    font-size: 22px;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+
+  .node-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    fill: #e2e8f0;
+    text-anchor: middle;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+
+  .connector {
+    stroke-dasharray: 6 4;
+    stroke-width: 1.5;
+    opacity: 0.25;
+    transition: opacity 0.4s ease, stroke 0.4s ease;
+    animation: dashFlow 12s linear infinite;
+  }
+
+  @keyframes dashFlow {
+    to { stroke-dashoffset: -200; }
+  }
+
+  /* Fade states */
+  .diagram-wrap.has-active .node-group:not(.active) .node-circle,
+  .diagram-wrap.has-active .node-group:not(.active) .node-icon,
+  .diagram-wrap.has-active .node-group:not(.active) .node-label,
+  .diagram-wrap.has-active .node-group:not(.active) .node-ring {
+    opacity: 0.15;
+  }
+
+  .diagram-wrap.has-active .connector:not(.active-line) {
+    opacity: 0.05;
+  }
+
+  .diagram-wrap.has-active .connector.active-line {
+    opacity: 0.7;
+  }
+
+  /* Pulse ring on active */
+  .node-group.active .node-ring {
+    opacity: 0.8;
+    animation: pulseRing 1.6s ease-out infinite;
+  }
+
+  @keyframes pulseRing {
+    0%   { r: 36px; opacity: 0.8; }
+    100% { r: 54px; opacity: 0; }
+  }
+
+  /* Popup card */
+  .popup-card {
+    position: absolute;
+    background: rgba(17, 24, 39, 0.95);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    padding: 1.1rem 1.3rem;
+    width: 210px;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+    transition: opacity 0.28s ease, transform 0.28s ease;
+    backdrop-filter: blur(12px);
+    z-index: 100;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+
+  .popup-card.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .popup-card .card-icon {
+    font-size: 1.6rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .popup-card .card-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1rem;
+    color: #f1f5f9;
+    margin-bottom: 0.25rem;
+  }
+
+  .popup-card .card-color-bar {
+    height: 2px;
+    border-radius: 2px;
+    margin-bottom: 0.6rem;
+    width: 32px;
+  }
+
+  .popup-card .card-desc {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    line-height: 1.55;
+  }
+
+  .popup-card .card-tag {
+    display: inline-block;
+    margin-top: 0.6rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid;
+    text-transform: uppercase;
+  }
+
+  @media (max-width: 480px) {
+    .popup-card { width: 170px; padding: 0.85rem 1rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>System Architecture</h1>
+<p class="subtitle">Hover or tap a node to explore</p>
+
+<div class="diagram-wrap" id="diagramWrap">
+
+  <svg id="diagram" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="bg-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#1e293b" stop-opacity="0.6"/>
+        <stop offset="100%" stop-color="#0a0f1e" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+
+    <!-- Background glow -->
+    <ellipse cx="250" cy="200" rx="240" ry="180" fill="url(#bg-glow)"/>
+
+    <!-- Connectors -->
+    <line class="connector" id="line-0-1" x1="250" y1="150" x2="140" y2="270" stroke="#4f8ef7"/>
+    <line class="connector" id="line-0-2" x1="250" y1="150" x2="250" y2="295" stroke="#a78bfa"/>
+    <line class="connector" id="line-0-3" x1="250" y1="150" x2="360" y2="270" stroke="#34d399"/>
+    <line class="connector" id="line-0-4" x1="250" y1="150" x2="120" y2="130" stroke="#fb923c"/>
+    <line class="connector" id="line-1-2" x1="140" y1="270" x2="250" y2="295" stroke="#a78bfa"/>
+    <line class="connector" id="line-2-3" x1="250" y1="295" x2="360" y2="270" stroke="#34d399"/>
+
+    <!-- Center Node 0 -->
+    <g class="node-group" data-id="0" tabindex="0">
+      <circle class="node-ring" cx="250" cy="150" r="38" stroke="#4f8ef7" style="--node-color:#4f8ef7"/>
+      <circle class="node-circle" cx="250" cy="150" r="32" fill="#1a2a4a" style="--node-color:#4f8ef7" stroke="#4f8ef7" stroke-width="2"/>
+      <text class="node-icon" x="250" y="150">🧠</text>
+      <text class="node-label" x="250" y="192">Core Engine</text>
+    </g>
+
+    <!-- Node 1 -->
+    <g class="node-group" data-id="1" tabindex="0">
+      <circle class="node-ring" cx="140" cy="270" r="30" stroke="#fb923c"/>
+      <circle class="node-circle" cx="140" cy="270" r="26" fill="#2a1a0a" style="--node-color:#fb923c" stroke="#fb923c" stroke-width="2"/>
+      <text class="node-icon" x="140" y="270">📦</text>
+      <text class="node-label" x="140" y="308">Storage</text>
+    </g>
+
+    <!-- Node 2 -->
+    <g class="node-group" data-id="2" tabindex="0">
+      <circle class="node-ring" cx="250" cy="295" r="30" stroke="#a78bfa"/>
+      <circle class="node-circle" cx="250" cy="295" r="26" fill="#1a1030" style="--node-color:#a78bfa" stroke="#a78bfa" stroke-width="2"/>
+      <text class="node-icon" x="250" y="295">⚙️</text>
+      <text class="node-label" x="250" y="333">Processor</text>
+    </g>
+
+    <!-- Node 3 -->
+    <g class="node-group" data-id="3" tabindex="0">
+      <circle class="node-ring" cx="360" cy="270" r="30" stroke="#34d399"/>
+      <circle class="node-circle" cx="360" cy="270" r="26" fill="#0a2a1a" style="--node-color:#34d399" stroke="#34d399" stroke-width="2"/>
+      <text class="node-icon" x="360" y="270">📡</text>
+      <text class="node-label" x="360" y="308">Network</text>
+    </g>
+
+    <!-- Node 4 -->
+    <g class="node-group" data-id="4" tabindex="0">
+      <circle class="node-ring" cx="120" cy="130" r="28" stroke="#f472b6"/>
+      <circle class="node-circle" cx="120" cy="130" r="24" fill="#2a0a1a" style="--node-color:#f472b6" stroke="#f472b6" stroke-width="2"/>
+      <text class="node-icon" x="120" y="130">🔒</text>
+      <text class="node-label" x="120" y="165">Security</text>
+    </g>
+  </svg>
+
+  <!-- Popup card -->
+  <div class="popup-card" id="popupCard">
+    <div class="card-icon" id="cardIcon"></div>
+    <div class="card-title" id="cardTitle"></div>
+    <div class="card-color-bar" id="cardBar"></div>
+    <div class="card-desc" id="cardDesc"></div>
+    <span class="card-tag" id="cardTag"></span>
+  </div>
+
+</div>
+
+<script>
+const nodes = [
+  {
+    id: 0,
+    cx: 250, cy: 150,
+    icon: '🧠',
+    title: 'Core Engine',
+    desc: 'Central orchestration hub managing data flow, routing logic, and system-wide state.',
+    tag: 'Primary',
+    color: '#4f8ef7',
+    lines: ['line-0-1','line-0-2','line-0-3','line-0-4']
+  },
+  {
+    id: 1,
+    cx: 140, cy: 270,
+    icon: '📦',
+    title: 'Storage Layer',
+    desc: 'Persistent data store with caching, replication, and fast-access indexing.',
+    tag: 'Database',
+    color: '#fb923c',
+    lines: ['line-0-1','line-1-2']
+  },
+  {
+    id: 2,
+    cx: 250, cy: 295,
+    icon: '⚙️',
+    title: 'Processor',
+    desc: 'High-throughput task queue executing background jobs and async pipelines.',
+    tag: 'Worker',
+    color: '#a78bfa',
+    lines: ['line-0-2','line-1-2','line-2-3']
+  },
+  {
+    id: 3,
+    cx: 360, cy: 270,
+    icon: '📡',
+    title: 'Network',
+    desc: 'API gateway handling external communication, webhooks, and load balancing.',
+    tag: 'Gateway',
+    color: '#34d399',
+    lines: ['line-0-3','line-2-3']
+  },
+  {
+    id: 4,
+    cx: 120, cy: 130,
+    icon: '🔒',
+    title: 'Security',
+    desc: 'Auth & access control layer enforcing encryption, tokens, and audit logging.',
+    tag: 'Auth',
+    color: '#f472b6',
+    lines: ['line-0-4']
+  },
+];
+
+const wrap = document.getElementById('diagramWrap');
+const popup = document.getElementById('popupCard');
+const cardIcon = document.getElementById('cardIcon');
+const cardTitle = document.getElementById('cardTitle');
+const cardBar = document.getElementById('cardBar');
+const cardDesc = document.getElementById('cardDesc');
+const cardTag = document.getElementById('cardTag');
+const svg = document.getElementById('diagram');
+const groups = document.querySelectorAll('.node-group');
+const connectors = document.querySelectorAll('.connector');
+
+let activeId = null;
+
+function getSVGPoint(cx, cy) {
+  const vb = svg.viewBox.baseVal;
+  const svgRect = svg.getBoundingClientRect();
+  const scaleX = svgRect.width / vb.width;
+  const scaleY = svgRect.height / vb.height;
+  return {
+    x: cx * scaleX + svgRect.left - wrap.getBoundingClientRect().left,
+    y: cy * scaleY + svgRect.top - wrap.getBoundingClientRect().top
+  };
+}
+
+function showNode(id) {
+  if (activeId === id) {
+    clearActive();
+    return;
+  }
+  activeId = id;
+  const node = nodes[id];
+
+  groups.forEach(g => g.classList.remove('active'));
+  connectors.forEach(l => l.classList.remove('active-line'));
+
+  document.querySelector(`.node-group[data-id="${id}"]`).classList.add('active');
+  node.lines.forEach(lid => document.getElementById(lid)?.classList.add('active-line'));
+  wrap.classList.add('has-active');
+
+  cardIcon.textContent = node.icon;
+  cardTitle.textContent = node.title;
+  cardBar.style.background = node.color;
+  cardDesc.textContent = node.desc;
+  cardTag.textContent = node.tag;
+  cardTag.style.color = node.color;
+  cardTag.style.borderColor = node.color;
+  cardTag.style.background = node.color + '18';
+
+  // Position popup
+  const pt = getSVGPoint(node.cx, node.cy);
+  const wrapW = wrap.offsetWidth;
+  const cardW = popup.offsetWidth || 210;
+  let left = pt.x + 20;
+  let top = pt.y - 30;
+  if (left + cardW > wrapW - 8) left = pt.x - cardW - 20;
+  if (top < 0) top = 8;
+
+  popup.style.left = left + 'px';
+  popup.style.top = top + 'px';
+  popup.classList.add('visible');
+}
+
+function clearActive() {
+  activeId = null;
+  groups.forEach(g => g.classList.remove('active'));
+  connectors.forEach(l => l.classList.remove('active-line'));
+  wrap.classList.remove('has-active');
+  popup.classList.remove('visible');
+}
+
+groups.forEach(g => {
+  g.addEventListener('mouseenter', () => showNode(+g.dataset.id));
+  g.addEventListener('mouseleave', clearActive);
+  g.addEventListener('click', () => showNode(+g.dataset.id));
+  g.addEventListener('touchstart', e => { e.preventDefault(); showNode(+g.dataset.id); }, { passive: false });
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') showNode(+g.dataset.id); });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.node-group') && !e.target.closest('.popup-card')) clearActive();
+});
+</script>
+</body>
+</html>
